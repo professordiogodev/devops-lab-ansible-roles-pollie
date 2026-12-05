@@ -10,7 +10,7 @@
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
 2. Clone **your fork** in your Ubuntu environment (WSL on Windows, your OrbStack machine on Mac).
-3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission.
+3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission. A word in angle brackets in a command, like `<handle>` or `<id>`, is a placeholder: replace it, brackets included, with your own value.
 4. Answer the questions in [`SUBMISSION.md`](SUBMISSION.md). Where a question asks for output, paste it in a code block. No screenshots needed.
 5. Commit and push. Open the **Actions** tab of your fork (click *I understand my workflows, go ahead and enable them* the first time). The **Lab check** shows what is still missing.
 6. When the check is green, **submit the URL of your fork** in the course platform.
@@ -22,7 +22,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif" width="300" alt="Roles being combined into one playbook for three servers"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=5d01134b" width="300" alt="Roles being combined into one playbook for three servers"></p>
 
 ```text
 RECIPE CARD - Pollie, three servers
@@ -69,7 +69,7 @@ Look at `group_vars/all.yml`. The passwords are in plain text so you can see the
 
 ## Part 1 - Read a role before you write one
 
-<p align="center"><img src="assets/gifs/recon.gif" width="640" alt="Terminal recording: ansible pinging three servers and listing the files of the provided common role"></p>
+<p align="center"><img src="assets/gifs/recon.gif?v=898068ab" width="640" alt="Terminal recording: ansible pinging three servers and listing the files of the provided common role"></p>
 
 `roles/common/` is the baseline from last lab, packaged as a role:
 
@@ -104,6 +104,23 @@ Ansible's own modules ship in `ansible-core`, but many live in **collections**. 
 2. Write `requirements.yml` so a teammate (and CI) can install **the same version** with one command: `ansible-galaxy collection install -r requirements.yml`. Pin it to a compatible range, not "latest".
 3. Read the module docs: `ansible-doc community.postgresql.postgresql_db`.
 
+<details>
+<summary>Show the format of <code>requirements.yml</code></summary>
+
+```yaml
+---
+collections:
+  - name: community.postgresql
+    version: ">=3.0.0,<4.0.0"      # a range: compatible updates yes, a surprise major version no
+```
+
+(Check which major version `ansible-galaxy collection list community.postgresql` shows on your machine and use a range that includes it.)
+
+</details>
+
+> [!TIP]
+> **Work one tier at a time.** The three roles are the long part of this lab. After each tier works (the Checkpoint under it), commit it: `git add -A && git commit -m "database role"`. If something breaks later, you know exactly which step to look at. The roles' folders already exist (empty): you fill in their `tasks/`, `defaults/`, `handlers/` and `templates/`.
+
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
 ## Part 3 - The `database` role
@@ -119,6 +136,39 @@ Goal: on `pr-db`, PostgreSQL and Redis, reachable from the app server and from n
 | Redis listens on the network and **requires the password** | a template for `/etc/redis/redis.conf` with `bind`, `requirepass {{ redis_password }}`; mode `0640`, owner `redis` |
 | Both services started and enabled | `service` |
 | Reloads and restarts only when config changed | handlers: reload PostgreSQL when `pg_hba` changes, restart when `listen_addresses` changes; restart Redis |
+
+<details>
+<summary>Show how the role's <code>tasks/main.yml</code> starts (the rest follows the same pattern)</summary>
+
+Names of the variables below are only an example: use the ones from `group_vars/all.yml`.
+
+```yaml
+---
+- name: Packages for the data tier
+  ansible.builtin.apt:
+    name: [postgresql, redis-server, python3-psycopg2]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: PostgreSQL user for Pollie
+  community.postgresql.postgresql_user:
+    name: "{{ postgres_user }}"
+    password: "{{ postgres_password }}"
+  become_user: postgres            # these modules talk to PostgreSQL as the postgres system user
+  no_log: true                     # the password must not appear in the output
+
+- name: PostgreSQL database owned by that user
+  community.postgresql.postgresql_db:
+    name: "{{ postgres_db }}"
+    owner: "{{ postgres_user }}"
+  become_user: postgres
+
+# next: the drop-in file for listen_addresses (template), pg_hba, the Redis config (template),
+# start and enable both services. Handlers go in handlers/main.yml, and a task triggers them with notify.
+```
+
+</details>
 
 Default settings (for example the PostgreSQL version, `16`) go in `defaults/main.yml`. Passwords already come from `group_vars`. Put `no_log: true` on every task that has a password in its parameters.
 
@@ -156,6 +206,66 @@ Do this, in order:
 5. Template `/etc/pollie/pollie.env` from `templates/pollie.env.j2` (**mode `0640`, owner `root`, group `pollie`**: it holds passwords). It must contain at least `DATABASE_URL`, `REDIS_URL`, `APP_VERSION`, `LOG_LEVEL`, `LOG_FORMAT` and `RESULTS_CACHE_TTL`, built from variables. The database and Redis host is the **inventory name** of the database server: `{{ groups['db'][0] }}`.
 6. Template the systemd units. There are two services that differ only by name and command, so use **one** template `pollie.service.j2` and a **loop** over a list variable `pollie_services` (name, description, command) defined in `defaults/main.yml`. The units run as user `pollie`, use `EnvironmentFile=/etc/pollie/pollie.env` and `Restart=on-failure`.
 7. Start and enable `pollie-api` and `pollie-worker`.
+<details>
+<summary>Show the unit template, the loop and the handler</summary>
+
+`defaults/main.yml` holds the list, `templates/pollie.service.j2` is rendered once per list item (`item`):
+
+```yaml
+pollie_services:
+  - { name: pollie-api, description: "Pollie API", command: "/opt/pollie/venv/bin/uvicorn pollie.api.main:app --host 0.0.0.0 --port 8000" }
+  - { name: pollie-worker, description: "Pollie worker", command: "/opt/pollie/venv/bin/python -m pollie.worker" }
+```
+
+```ini
+# Managed by Ansible
+[Unit]
+Description={{ item.description }}
+After=network-online.target
+
+[Service]
+User=pollie
+WorkingDirectory=/opt/pollie/app
+EnvironmentFile=/etc/pollie/pollie.env
+ExecStart={{ item.command }}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```yaml
+# tasks/main.yml (the unit and the service tasks)
+- name: Systemd units
+  ansible.builtin.template:
+    src: pollie.service.j2
+    dest: "/etc/systemd/system/{{ item.name }}.service"
+    mode: "0644"
+  loop: "{{ pollie_services }}"
+  notify: Restart pollie
+
+- name: Services started and enabled
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: "{{ pollie_services }}"
+```
+
+```yaml
+# handlers/main.yml
+- name: Restart pollie
+  ansible.builtin.systemd:
+    name: "{{ item.name }}"
+    state: restarted
+  loop: "{{ pollie_services }}"
+```
+
+The code copy, the virtualenv with `pip`, the `/etc/pollie/pollie.env` template and the other `notify:` lines are yours.
+
+</details>
+
 8. A handler restarts both services whenever the code, the dependencies, the env file or a unit changed. Put `flush_handlers` before the "started and enabled" task if a fresh unit is not found yet.
 
 Name these variables exactly (the check relies on them), all with defaults in `defaults/main.yml`: `pollie_log_level` (`info`), `pollie_log_format` (`json`), `pollie_results_cache_ttl` (`5`), `pollie_app_version` (`0.1.1`).
@@ -240,7 +350,7 @@ Read the output: which tasks changed, which handlers ran, on which hosts? Did Ng
 
 ## Part 8 - Prove it
 
-<p align="center"><img src="assets/gifs/verify.gif" width="640" alt="Terminal recording: verify.sh ending with ALL CHECKS PASSED 35 of 35"></p>
+<p align="center"><img src="assets/gifs/verify.gif?v=b5d435dc" width="640" alt="Terminal recording: verify.sh ending with ALL CHECKS PASSED 35 of 35"></p>
 
 ```bash
 ./verify.sh
@@ -263,7 +373,7 @@ It checks the structure of your roles, applies them twice, casts a vote through 
 <!-- teardown:start (generated by labs.py, do not edit) -->
 ## Tear down (mandatory)
 
-<p align="center"><img src="assets/gifs/teardown.gif" width="640" alt="Terminal recording: teardown.sh then verify-teardown.sh ending with TEARDOWN VERIFIED 9 of 9"></p>
+<p align="center"><img src="assets/gifs/teardown.gif?v=cfd97fe7" width="640" alt="Terminal recording: teardown.sh then verify-teardown.sh ending with TEARDOWN VERIFIED 9 of 9"></p>
 
 Resources left behind cost money, keep doors open and pollute the next lab. Removing what you created is part of the job, so it is part of the submission: **you must prove it is gone**.
 
