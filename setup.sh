@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Creates the three servers. Run:  ./setup.sh   (needs Docker, git and ssh-keygen)
 set -uo pipefail
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then echo "Run this without sudo: ./setup.sh (with sudo, the files it creates belong to root). If Docker says permission denied: sudo usermod -aG docker \$USER, then log in again." >&2; exit 1; fi
 cd "$(dirname "$0")"
 LAB=ansible-roles-pollie
 for c in docker git ssh-keygen; do command -v "$c" >/dev/null || { echo "$c is not installed or not on PATH"; exit 1; }; done

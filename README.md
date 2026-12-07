@@ -57,6 +57,8 @@ Fork this repository, clone your fork, and run:
 ./setup.sh
 ```
 
+Run it **without** `sudo`.
+
 It builds three bare Ubuntu 24.04 servers (`pr-web`, `pr-app`, `pr-db`; systemd, SSH, sudo), creates an SSH key in `keys/` and clones Pollie into `pollie/`. This time everything the connection needs is **provided**: `ansible.cfg`, `inventory.ini`, `group_vars/all.yml`. Check you can reach them:
 
 ```bash
