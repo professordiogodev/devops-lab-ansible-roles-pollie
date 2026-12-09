@@ -15,7 +15,7 @@ done
 
 echo "Getting the Pollie web app (v0.1.1)..."
 if [ ! -d pollie ]; then
-  git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.1 https://github.com/professordiogodev/pollie.git pollie || { echo "could not clone pollie"; exit 1; }
+  git clone -q -c advice.detachedHead=false --depth 1 --branch v0.1.1 https://github.com/professordiogodev/pollie.git pollie 2>/dev/null || { echo "could not clone pollie"; exit 1; }
 fi
 
 echo "Building the server image (first run takes a minute)..."
