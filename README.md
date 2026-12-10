@@ -6,6 +6,9 @@
 | **Cost** | free |
 | **You need** | Ansible (ansible-core 2.15 or newer), Docker, git, an SSH client, internet access and a terminal (Linux, macOS, or Windows with WSL) |
 
+> [!TIP]
+> **Read this the day before:** [`before.pdf`](before.pdf) is one page with the problem, the steps, the key ideas and the traps of this lab. It takes five minutes.
+
 ## How this lab works
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
