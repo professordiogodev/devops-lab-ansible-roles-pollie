@@ -25,7 +25,7 @@
 
 ## 🎬 The situation
 
-<p align="center"><img src="assets/gifs/situation.gif?v=5d01134b" width="300" alt="Roles being combined into one playbook for three servers"></p>
+<p align="center"><img src="assets/gifs/situation.gif?v=2234a502" width="300" alt="Roles being combined into one playbook for three servers"></p>
 
 ```text
 RECIPE CARD - Pollie, three servers
